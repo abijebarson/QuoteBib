@@ -9,5 +9,5 @@ export default defineConfig({
     tailwindcss(),
     babel({ presets: [reactCompilerPreset()] })
   ],
-  base: '/quotebib/',
+  base: '/QuoteBib/',
 })
