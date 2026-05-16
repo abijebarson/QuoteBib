@@ -102,9 +102,30 @@ const themeColors = [
   { bg: 'bg-rose-50 dark:bg-rose-950/30', dot: 'bg-rose-400 dark:bg-rose-500', text: 'text-rose-800 dark:text-rose-200' }
 ];
 
+const decodeLatexAccents = (str) => {
+  if (!str) return '';
+  const accentMap = {
+    '`': '\u0300', "'": '\u0301', '^': '\u0302', '~': '\u0303',
+    '"': '\u0308', '=': '\u0304', '.': '\u0307', 'v': '\u030C', 'u': '\u0306', 'c': '\u0327'
+  };
+  const specialChars = {
+    'ss': 'ß', 'ae': 'æ', 'AE': 'Æ', 'oe': 'œ', 'OE': 'Œ',
+    'aa': 'å', 'AA': 'Å', 'o': 'ø', 'O': 'Ø', 'l': 'ł', 'L': 'Ł'
+  };
+
+  let decoded = str
+    .replace(/\{\\([`'^"~.=vuc])\s*\{?([a-zA-Z])\}?\}/g, (_, accent, letter) => letter + accentMap[accent])
+    .replace(/\\([`'^"~.=vuc])\s*\{?([a-zA-Z])\}?/g, (_, accent, letter) => letter + accentMap[accent])
+    .replace(/\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L)(?:\{\}|\s+)?(?![a-zA-Z])/g, (_, p1) => specialChars[p1])
+    .replace(/[{}]/g, '');
+
+  return decoded.normalize('NFC').trim();
+};
+
+// --- Parsers and Utilities ---
 const parseBibTeX = (bibtexStr) => {
   const entries = [];
-  const entryRegex = /@(\w+)\s*{\s*([^,]+),([\s\S]*?)(?=\n@|$)/g;
+  const entryRegex = /@([a-zA-Z0-9_]+)\s*{\s*([^,]+),([\s\S]*?)(?=\n@|$)/g;
   let match;
 
   while ((match = entryRegex.exec(bibtexStr)) !== null) {
@@ -118,13 +139,53 @@ const parseBibTeX = (bibtexStr) => {
     }
 
     const fields = {};
-    const fieldRegex = /([a-zA-Z0-9_]+)\s*=\s*(?:{([^}]*)}|"([^"]*)"|([^,]+))/g;
-    let fieldMatch;
+    let i = 0;
+    
+    // Manual brace-balancing parser to accurately extract nested BibTeX fields
+    while (i < fieldsStr.length) {
+      while (i < fieldsStr.length && /[\s,]/.test(fieldsStr[i])) i++;
+      if (i >= fieldsStr.length) break;
 
-    while ((fieldMatch = fieldRegex.exec(fieldsStr)) !== null) {
-      const key = fieldMatch[1].toLowerCase();
-      const value = fieldMatch[2] || fieldMatch[3] || fieldMatch[4];
-      if (value) {
+      let keyStart = i;
+      while (i < fieldsStr.length && !/[\s=]/.test(fieldsStr[i])) i++;
+      let key = fieldsStr.substring(keyStart, i).trim().toLowerCase();
+
+      while (i < fieldsStr.length && fieldsStr[i] !== '=') i++;
+      i++; // skip '='
+
+      while (i < fieldsStr.length && /[\s]/.test(fieldsStr[i])) i++;
+      if (i >= fieldsStr.length) break;
+
+      let valueStart = i;
+      let value = '';
+      
+      if (fieldsStr[i] === '{') {
+        let braceCount = 1;
+        i++;
+        valueStart = i;
+        while (i < fieldsStr.length && braceCount > 0) {
+          if (fieldsStr[i] === '{') braceCount++;
+          else if (fieldsStr[i] === '}') braceCount--;
+          if (braceCount === 0) break;
+          i++;
+        }
+        value = fieldsStr.substring(valueStart, i);
+        i++; 
+      } else if (fieldsStr[i] === '"') {
+        i++;
+        valueStart = i;
+        while (i < fieldsStr.length && fieldsStr[i] !== '"') {
+          if (fieldsStr[i] === '\\') i++; 
+          i++;
+        }
+        value = fieldsStr.substring(valueStart, i);
+        i++; 
+      } else {
+        while (i < fieldsStr.length && fieldsStr[i] !== ',') i++;
+        value = fieldsStr.substring(valueStart, i).trim();
+      }
+
+      if (key && value !== undefined) {
         fields[key] = value.trim().replace(/[\n\r]+/g, ' ');
       }
     }
@@ -183,7 +244,8 @@ const parsePlaintext = (text) => {
 
 const formatAuthorsAPS = (authorString) => {
   if (!authorString) return "Unknown Author";
-  return authorString.split(' and ').map(author => {
+  const decodedStr = decodeLatexAccents(authorString);
+  return decodedStr.split(' and ').map(author => {
     const parts = author.split(',').map(p => p.trim());
     if (parts.length === 2) {
       const initials = parts[1].split(' ').map(n => n[0] + '.').join(' ');
@@ -193,7 +255,10 @@ const formatAuthorsAPS = (authorString) => {
   }).join(', ');
 };
 
-const cleanTitle = (title) => title ? title.replace(/[{}]/g, '') : "Untitled Document";
+const cleanTitle = (title) => {
+  if (!title) return "Untitled Document";
+  return decodeLatexAccents(title);
+};
 
 const getPlaintextQuery = (fields) => {
   let q = [];
