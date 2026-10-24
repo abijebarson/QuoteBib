@@ -1,14 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'framer-motion';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, rectSortingStrategy, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import ManuscriptViewer from './components/ManuscriptViewer';
+import { saveManuscriptPdf, loadManuscriptPdf, deleteManuscriptPdf } from './utils/pdfStorage';
+
+const IconSplit = ({ className = "w-6 h-6" }) => (
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="12" y1="3" x2="12" y2="21" /></svg>
+);
 
 const IconMenu = ({ className = "w-6 h-6" }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
 );
 const IconFolder = ({ className = "w-6 h-6" }) => (
-  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" /></svg>
 );
 const IconPlus = ({ className = "w-6 h-6" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -41,10 +47,10 @@ const IconCompact = ({ className = "w-6 h-6" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
 );
 const IconGraduationCap = ({ className = "w-6 h-6" }) => (
-  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c3 3 9 3 12 0v-5" /></svg>
 );
 const IconBook = ({ className = "w-6 h-6" }) => (
-  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></svg>
 );
 const IconNetwork = ({ className = "w-6 h-6" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
@@ -53,10 +59,10 @@ const IconLink = ({ className = "w-6 h-6" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
 );
 const IconSun = ({ className = "w-6 h-6" }) => (
-  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></svg>
 );
 const IconMoon = ({ className = "w-6 h-6" }) => (
-  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
 );
 
 const recoilTransition = {
@@ -68,7 +74,7 @@ const recoilTransition = {
 
 const generateId = () => {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    try { return crypto.randomUUID(); } catch(e) {}
+    try { return crypto.randomUUID(); } catch (e) { }
   }
   return 'id-' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
 };
@@ -78,7 +84,7 @@ const hashCode = (str) => {
   for (let i = 0, len = str.length; i < len; i++) {
     let chr = str.charCodeAt(i);
     hash = (hash << 5) - hash + chr;
-    hash |= 0; 
+    hash |= 0;
   }
   return Math.abs(hash);
 };
@@ -132,7 +138,7 @@ const parseBibTeX = (bibtexStr) => {
     const type = match[1].toLowerCase();
     const citationKey = match[2].trim() || generateId().slice(0, 8);
     let fieldsStr = match[3];
-    
+
     const lastBracketIdx = fieldsStr.lastIndexOf('}');
     if (lastBracketIdx !== -1) {
       fieldsStr = fieldsStr.substring(0, lastBracketIdx);
@@ -140,7 +146,7 @@ const parseBibTeX = (bibtexStr) => {
 
     const fields = {};
     let i = 0;
-    
+
     // Manual brace-balancing parser to accurately extract nested BibTeX fields
     while (i < fieldsStr.length) {
       while (i < fieldsStr.length && /[\s,]/.test(fieldsStr[i])) i++;
@@ -158,7 +164,7 @@ const parseBibTeX = (bibtexStr) => {
 
       let valueStart = i;
       let value = '';
-      
+
       if (fieldsStr[i] === '{') {
         let braceCount = 1;
         i++;
@@ -170,16 +176,16 @@ const parseBibTeX = (bibtexStr) => {
           i++;
         }
         value = fieldsStr.substring(valueStart, i);
-        i++; 
+        i++;
       } else if (fieldsStr[i] === '"') {
         i++;
         valueStart = i;
         while (i < fieldsStr.length && fieldsStr[i] !== '"') {
-          if (fieldsStr[i] === '\\') i++; 
+          if (fieldsStr[i] === '\\') i++;
           i++;
         }
         value = fieldsStr.substring(valueStart, i);
-        i++; 
+        i++;
       } else {
         while (i < fieldsStr.length && fieldsStr[i] !== ',') i++;
         value = fieldsStr.substring(valueStart, i).trim();
@@ -231,9 +237,9 @@ const parsePlaintext = (text) => {
       entries.push({
         id,
         type: 'misc',
-        citationKey: `ref_${id.slice(0,6)}`,
+        citationKey: `ref_${id.slice(0, 6)}`,
         fields: { note: str },
-        raw: `@misc{ref_${id.slice(0,6)},\n  note={${str}}\n}`,
+        raw: `@misc{ref_${id.slice(0, 6)},\n  note={${str}}\n}`,
         quotes: [],
         tags: []
       });
@@ -314,7 +320,7 @@ const QuoteItem = ({ quote, onDelete }) => {
       <div
         className="cursor-grab active:cursor-grabbing shrink-0 mt-0.5 touch-none select-none"
         onPointerDown={(e) => {
-          e.preventDefault(); 
+          e.preventDefault();
           controls.start(e);
         }}
       >
@@ -328,7 +334,7 @@ const QuoteItem = ({ quote, onDelete }) => {
   );
 };
 
-const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShowToast, gripProps }) => {
+const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShowToast, gripProps, isHighlighted }) => {
   const { fields, citationKey } = entry;
   const [newQuoteText, setNewQuoteText] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -376,7 +382,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
 
   const titleQuery = fields.title ? encodeURIComponent(cleanTitle(fields.title)) : '';
   const generalQuery = encodeURIComponent(getPlaintextQuery(fields));
-  
+
   const eprint = fields.eprint || fields.arxivid || fields.arxiv;
   const inspireUrl = `https://inspirehep.net/literature?q=${generalQuery}`;
   const scholarUrl = `https://scholar.google.com/scholar?q=${titleQuery || generalQuery}`;
@@ -391,15 +397,20 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
 
   if (viewMode === 'compact') {
     return (
-      <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors group w-full h-full">
-        <div 
+      <div
+        id={`ref-card-${entry.id}`}
+        className={`flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 transition-all group w-full h-full ${
+          isHighlighted ? 'ring-2 ring-indigo-500 bg-indigo-50/80 dark:bg-indigo-950/50 shadow-md' : ''
+        }`}
+      >
+        <div
           {...gripProps}
           className={`flex items-center text-gray-300 dark:text-gray-600 hover:text-indigo-600 ${gripProps?.className || ''}`}
         >
           <IconGrip className="w-4 h-4 pointer-events-none" />
         </div>
         <div className={`w-2 h-2 rounded-full shrink-0 ${dotColorClass}`} />
-        <span 
+        <span
           onClick={(e) => copyField(e, citationKey, 'Citation Key')}
           className="text-[10px] sm:text-[11px] font-mono text-gray-500 dark:text-gray-400 w-16 sm:w-24 shrink-0 truncate cursor-pointer hover:text-indigo-600 transition-colors"
           title="Copy Citation Key"
@@ -407,14 +418,14 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
           {citationKey}
         </span>
         <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2 truncate">
-          <span 
+          <span
             onClick={(e) => copyField(e, cleanTitle(fields.title), 'Title')}
             className={`text-xs sm:text-sm font-semibold truncate cursor-pointer hover:opacity-75 transition-opacity ${titleColorClass}`}
             title="Copy Title"
           >
             {cleanTitle(fields.title)}
           </span>
-          <span 
+          <span
             onClick={(e) => copyField(e, formatAuthorsAPS(fields.author), 'Authors')}
             className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400 truncate cursor-pointer hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
             title="Copy Authors"
@@ -436,9 +447,16 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
   }
 
   return (
-    <div className={`rounded-xl shadow-sm border border-gray-200/75 dark:border-white/5 overflow-hidden hover:shadow-md transition-shadow group flex flex-col h-full ${cardColorClass}`}>
+    <div
+      id={`ref-card-${entry.id}`}
+      className={`rounded-xl shadow-sm border overflow-hidden hover:shadow-md transition-all group flex flex-col h-full ${cardColorClass} ${
+        isHighlighted
+          ? 'ring-4 ring-indigo-500 shadow-[0_0_20px_rgba(99,102,241,0.45)] scale-[1.01]'
+          : 'border-gray-200/75 dark:border-white/5'
+      }`}
+    >
       <div className="flex flex-1">
-        <div 
+        <div
           {...gripProps}
           className={`flex items-center px-1.5 text-gray-400 dark:text-gray-600 hover:text-indigo-600 bg-black/5 dark:bg-white/5 border-r border-black/5 dark:border-white/5 ${gripProps?.className || ''}`}
         >
@@ -450,14 +468,14 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
             <div className="min-w-0 flex-1">
               {viewFormat === 'snazzy' ? (
                 <>
-                  <h3 
+                  <h3
                     onClick={(e) => copyField(e, cleanTitle(fields.title), 'Title')}
                     className="text-sm font-bold text-gray-900 dark:text-white leading-snug mb-0.5 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors inline-block"
                     title="Click to copy title"
                   >
                     {cleanTitle(fields.title)}
                   </h3>
-                  <div 
+                  <div
                     onClick={(e) => copyField(e, formatAuthorsAPS(fields.author), 'Authors')}
                     className="text-xs text-gray-600 dark:text-gray-400 mb-2 truncate cursor-pointer hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
                     title="Click to copy authors"
@@ -466,7 +484,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
                   </div>
                   <div className="flex flex-wrap gap-1.5 text-[10px]">
                     {fields.journal && (
-                      <span 
+                      <span
                         onClick={(e) => copyField(e, fields.journal, 'Journal')}
                         className="bg-white/50 dark:bg-black/20 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded font-semibold uppercase tracking-wide border border-black/5 dark:border-white/5 cursor-pointer hover:bg-white dark:hover:bg-slate-700 transition-colors"
                         title="Copy Journal"
@@ -475,7 +493,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
                       </span>
                     )}
                     {fields.year && (
-                      <span 
+                      <span
                         onClick={(e) => copyField(e, fields.year, 'Year')}
                         className="bg-white/50 dark:bg-black/20 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded font-semibold border border-black/5 dark:border-white/5 cursor-pointer hover:bg-white dark:hover:bg-slate-700 transition-colors"
                         title="Copy Year"
@@ -484,7 +502,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
                       </span>
                     )}
                     {fields.volume && (
-                      <span 
+                      <span
                         onClick={(e) => copyField(e, fields.volume, 'Volume')}
                         className="bg-white/50 dark:bg-black/20 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded font-semibold border border-black/5 dark:border-white/5 cursor-pointer hover:bg-white dark:hover:bg-slate-700 transition-colors"
                         title="Copy Volume"
@@ -495,7 +513,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
                   </div>
                 </>
               ) : (
-                <div 
+                <div
                   onClick={(e) => copyField(e, getFormattedString(entry, viewFormat), `${viewFormat.toUpperCase()} citation`)}
                   className="text-sm text-gray-800 dark:text-gray-200 leading-relaxed font-serif cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 p-1.5 -ml-1.5 rounded transition-colors"
                   title={`Click to copy full ${viewFormat.toUpperCase()} citation`}
@@ -513,11 +531,11 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
           <div className="mt-2 flex flex-wrap gap-1 items-center">
             <AnimatePresence>
               {(entry.tags || []).map(tag => (
-                <motion.span 
+                <motion.span
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.8 }}
-                  key={tag} 
+                  key={tag}
                   className="inline-flex items-center gap-0.5 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/40 text-[10px] px-1.5 py-0.5 rounded font-medium"
                 >
                   {tag}
@@ -536,18 +554,18 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
           </div>
 
           <div className="mt-3 pt-3 border-t border-black/5 dark:border-white/5 flex-1 flex flex-col">
-            <Reorder.Group 
+            <Reorder.Group
               as="div"
-              axis="y" 
-              values={entry.quotes || []} 
-              onReorder={(newQuotes) => onUpdate(entry.id, { quotes: newQuotes })} 
+              axis="y"
+              values={entry.quotes || []}
+              onReorder={(newQuotes) => onUpdate(entry.id, { quotes: newQuotes })}
               className="space-y-1.5 mb-2 w-full list-none"
             >
               {(entry.quotes || []).map((quote) => (
                 <QuoteItem key={quote.id} quote={quote} onDelete={handleDeleteQuote} />
               ))}
             </Reorder.Group>
-            
+
             <div className="flex gap-1.5 mt-auto">
               <input
                 type="text"
@@ -566,7 +584,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
       </div>
 
       <div className="bg-white/60 dark:bg-black/30 border-t border-black/5 dark:border-white/5 px-3.5 py-2 flex items-center justify-between gap-2 shrink-0 flex-wrap">
-        <span 
+        <span
           onClick={(e) => copyField(e, citationKey, 'Citation Key')}
           className="text-[10px] font-mono text-gray-500 dark:text-gray-400 truncate max-w-[80px] sm:max-w-[100px] cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
           title="Copy Citation Key"
@@ -591,9 +609,9 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
           <a href={semanticUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 bg-white/80 dark:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-800/40 px-1.5 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-800/60 transition-colors shadow-sm hidden lg:flex" title="Search Semantic Scholar">
             <IconNetwork className="w-3 h-3" /> <span className="hidden xl:inline">Semantic</span>
           </a>
-          
+
           <div className="w-px h-4 bg-gray-300 dark:bg-white/10 mx-0.5 my-auto hidden sm:block"></div>
-          
+
           <button onClick={handleCopyCite} className="flex items-center gap-1 text-[10px] font-semibold text-gray-600 dark:text-gray-300 bg-white dark:bg-slate-700 border border-gray-200 dark:border-white/10 px-1.5 py-1 rounded hover:bg-gray-50 dark:hover:bg-slate-600 transition-colors shadow-sm">
             <IconCopy className="w-3 h-3" /> \cite
           </button>
@@ -606,7 +624,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
   );
 };
 
-const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat, onShowToast }) => {
+const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat, onShowToast, isHighlighted }) => {
   const {
     attributes,
     listeners,
@@ -614,7 +632,7 @@ const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat
     transform,
     transition,
     isDragging,
-  } = useSortable({ 
+  } = useSortable({
     id: entry.id,
     transition: {
       duration: 300,
@@ -633,8 +651,8 @@ const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat
 
   return (
     <div ref={setNodeRef} style={style} className={viewMode === 'compact' ? "border-b border-gray-100 dark:border-white/5 last:border-b-0 bg-white dark:bg-slate-800" : "h-full"}>
-      <motion.div 
-        layout 
+      <motion.div
+        layout
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9 }}
@@ -648,6 +666,7 @@ const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat
           viewFormat={viewFormat}
           viewMode={viewMode}
           onShowToast={onShowToast}
+          isHighlighted={isHighlighted}
           gripProps={{
             ...attributes,
             ...listeners,
@@ -661,7 +680,7 @@ const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat
 
 export default function App() {
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
-  
+
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 1024);
     window.addEventListener('resize', handleResize);
@@ -671,7 +690,7 @@ export default function App() {
   const [projects, setProjects] = useState(() => {
     const saved = localStorage.getItem('bibtex_projects');
     if (saved) return JSON.parse(saved);
-    
+
     const oldSaved = localStorage.getItem('bibtex_references');
     if (oldSaved) {
       return [{ id: 'proj_main', name: 'Main Library', isTemplate: false, references: JSON.parse(oldSaved) }];
@@ -682,11 +701,11 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState(projects[0]?.id);
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState(null);
-  
+
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerMinimized, setComposerMinimized] = useState(false);
   const [bibtexInput, setBibtexInput] = useState('');
-  
+
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('bibtex_isDarkMode') === 'true');
   const [sidebarWidth, setSidebarWidth] = useState(() => parseInt(localStorage.getItem('bibtex_sidebarWidth')) || 288);
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
@@ -694,8 +713,40 @@ export default function App() {
     return localStorage.getItem('bibtex_isSidebarOpen') === 'true';
   });
   const [viewFormat, setViewFormat] = useState(() => localStorage.getItem('bibtex_viewFormat') || 'snazzy');
-  const [viewMode, setViewMode] = useState(() => localStorage.getItem('bibtex_viewMode') || 'list'); 
-  
+  const [viewMode, setViewMode] = useState(() => localStorage.getItem('bibtex_viewMode') || 'list');
+
+  // Manuscript Split View State
+  const [isSplitView, setIsSplitView] = useState(() => localStorage.getItem('bibtex_isSplitView') === 'true');
+  const [splitPercent, setSplitPercent] = useState(() => {
+    const saved = localStorage.getItem('bibtex_splitPercent');
+    return saved ? parseFloat(saved) : 50;
+  });
+  const [isSplitResizing, setIsSplitResizing] = useState(false);
+  const [pdfData, setPdfData] = useState(null);
+  const [pdfFileName, setPdfFileName] = useState('');
+  const [highlightedRefId, setHighlightedRefId] = useState(null);
+  const splitContainerRef = useRef(null);
+
+  // Restore stored PDF from IndexedDB when workspace/project opens or refreshes
+  useEffect(() => {
+    let isCurrent = true;
+    if (activeProjectId) {
+      loadManuscriptPdf(activeProjectId).then((record) => {
+        if (!isCurrent) return;
+        if (record && record.data) {
+          setPdfData(record.data);
+          setPdfFileName(record.name || 'manuscript.pdf');
+        } else {
+          setPdfData(null);
+          setPdfFileName('');
+        }
+      });
+    }
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeProjectId]);
+
   const [isResizing, setIsResizing] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState(null);
   const [editingProjectName, setEditingProjectName] = useState('');
@@ -712,7 +763,31 @@ export default function App() {
     localStorage.setItem('bibtex_viewFormat', viewFormat);
     localStorage.setItem('bibtex_viewMode', viewMode);
     localStorage.setItem('bibtex_isDarkMode', isDarkMode);
-  }, [sidebarWidth, isSidebarOpen, viewFormat, viewMode, isDarkMode]);
+    localStorage.setItem('bibtex_isSplitView', isSplitView);
+    localStorage.setItem('bibtex_splitPercent', splitPercent);
+  }, [sidebarWidth, isSidebarOpen, viewFormat, viewMode, isDarkMode, isSplitView, splitPercent]);
+
+  useEffect(() => {
+    if (!isSplitResizing) return;
+    const handleMouseMove = (e) => {
+      if (!splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+      const relativeX = e.clientX - rect.left;
+      let newPercent = (relativeX / rect.width) * 100;
+      if (newPercent < 20) newPercent = 20;
+      if (newPercent > 80) newPercent = 80;
+      setSplitPercent(newPercent);
+    };
+    const handleMouseUp = () => setIsSplitResizing(false);
+    document.body.classList.add('cursor-col-resize', 'select-none');
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      document.body.classList.remove('cursor-col-resize', 'select-none');
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isSplitResizing]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -760,12 +835,64 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const handleSelectReferenceFromPdf = (refId) => {
+    setHighlightedRefId(refId);
+    setTimeout(() => {
+      const el = document.getElementById(`ref-card-${refId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+    setTimeout(() => {
+      setHighlightedRefId(prev => prev === refId ? null : prev);
+    }, 3500);
+  };
+
+  const handleAddQuoteFromPdf = (refId, text) => {
+    const newQuote = { id: generateId(), text: text.trim() };
+    setProjects(prev => prev.map(p => {
+      if (p.id === activeProjectId) {
+        return {
+          ...p,
+          references: p.references.map(r => r.id === refId ? {
+            ...r,
+            quotes: [...(r.quotes || []), newQuote]
+          } : r)
+        };
+      }
+      return p;
+    }));
+    showToast('Quote saved from manuscript to reference!');
+  };
+
+  const handleUploadPdf = async (file) => {
+    if (!file) return;
+    try {
+      const record = await saveManuscriptPdf(activeProjectId, file, file.name);
+      setPdfData(record.data);
+      setPdfFileName(file.name);
+      showToast(`Saved "${file.name}"! Persisted across refreshes.`);
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to save manuscript PDF locally.');
+    }
+  };
+
+  const handleRemovePdf = async () => {
+    if (window.confirm("Remove this manuscript PDF from this workspace?")) {
+      await deleteManuscriptPdf(activeProjectId);
+      setPdfData(null);
+      setPdfFileName('');
+      showToast('Manuscript PDF removed.');
+    }
+  };
+
   const createProject = (name = "New Project", templateRef = []) => {
     const newProj = {
       id: generateId(),
       name,
       isTemplate: false,
-      references: templateRef.map(ref => ({ ...ref, id: generateId() })) 
+      references: templateRef.map(ref => ({ ...ref, id: generateId() }))
     };
     setProjects(prev => [...prev, newProj]);
     setActiveProjectId(newProj.id);
@@ -808,7 +935,7 @@ export default function App() {
       showToast("Please enter references first.");
       return;
     }
-    
+
     rawInput = rawInput.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
 
     const newEntries = rawInput.includes('@') ? parseBibTeX(rawInput) : parsePlaintext(rawInput);
@@ -836,7 +963,7 @@ export default function App() {
       setComposerOpen(false);
       return;
     }
-    
+
     setProjects(prev => prev.map(p => {
       if (p.id === activeProjectId) {
         return { ...p, references: [...uniqueEntries, ...p.references] };
@@ -845,7 +972,7 @@ export default function App() {
     }));
     setBibtexInput('');
     setComposerOpen(false);
-    
+
     let msg = `Added ${uniqueEntries.length} reference(s).`;
     if (duplicateCount > 0) msg += ` ${duplicateCount} duplicate(s) skipped.`;
     showToast(msg);
@@ -873,7 +1000,7 @@ export default function App() {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(projects, null, 2));
     const dlAnchorElem = document.createElement('a');
     dlAnchorElem.setAttribute("href", dataStr);
-    dlAnchorElem.setAttribute("download", `workspace_backup_${new Date().toISOString().slice(0,10)}.json`);
+    dlAnchorElem.setAttribute("download", `workspace_backup_${new Date().toISOString().slice(0, 10)}.json`);
     dlAnchorElem.click();
   };
 
@@ -898,7 +1025,7 @@ export default function App() {
 
   const handleHeaderNameChange = (e) => {
     const newName = e.target.value;
-    setProjects(prev => prev.map(p => 
+    setProjects(prev => prev.map(p =>
       p.id === activeProjectId ? { ...p, name: newName } : p
     ));
   };
@@ -923,10 +1050,10 @@ export default function App() {
 
   return (
     <div className={`flex h-screen w-full bg-slate-100 dark:bg-slate-900 font-sans text-gray-900 dark:text-gray-100 overflow-hidden relative transition-colors duration-300 ${isDarkMode ? 'dark' : ''}`}>
-      
+
       <AnimatePresence>
         {isSidebarOpen && isMobile && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -936,12 +1063,12 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <div 
+      <div
         className={`bg-gray-900 text-gray-300 transition-transform duration-300 ease-in-out flex flex-col fixed lg:relative z-50 lg:z-10 h-full shrink-0 shadow-2xl lg:shadow-none overflow-hidden ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
         style={{ width: isMobile ? (isSidebarOpen ? '85vw' : '0px') : (isSidebarOpen ? `${sidebarWidth}px` : '0px') }}
       >
         {isSidebarOpen && !isMobile && (
-          <div 
+          <div
             className="absolute top-0 right-0 w-1.5 h-full cursor-col-resize hover:bg-indigo-500 z-20 transition-colors"
             onMouseDown={(e) => { e.preventDefault(); setIsResizing(true); }}
           />
@@ -952,13 +1079,13 @@ export default function App() {
             <IconPlus className="w-5 h-5" />
           </button>
         </div>
-        
+
         <div className="flex-1 overflow-y-auto p-3 space-y-1 min-w-[200px]">
           {projects.map(proj => (
-            <div 
-              key={proj.id} 
+            <div
+              key={proj.id}
               className={`group flex items-center justify-between px-3 py-2 rounded-md cursor-pointer transition-colors ${activeProjectId === proj.id ? 'bg-indigo-600 text-white' : 'hover:bg-gray-800'}`}
-              onClick={() => { setActiveProjectId(proj.id); if(isMobile) setIsSidebarOpen(false); }}
+              onClick={() => { setActiveProjectId(proj.id); if (isMobile) setIsSidebarOpen(false); }}
             >
               <div className="flex items-center gap-2 truncate flex-1 pr-2">
                 <IconFolder className="w-4 h-4 shrink-0" />
@@ -975,11 +1102,11 @@ export default function App() {
                     onDoubleClick={(e) => e.stopPropagation()}
                   />
                 ) : (
-                  <span 
+                  <span
                     className="truncate text-sm font-medium w-full block"
-                    onDoubleClick={(e) => { 
-                      e.stopPropagation(); 
-                      startEditingProject(proj); 
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      startEditingProject(proj);
                     }}
                   >
                     {proj.name}
@@ -1005,7 +1132,7 @@ export default function App() {
             </div>
           ))}
         </div>
-        
+
         <div className="p-4 border-t border-gray-800 min-w-[200px]">
           <button onClick={handleExportWorkspace} className="w-full mb-2 py-1.5 px-3 text-sm bg-gray-800 hover:bg-gray-700 rounded text-center transition-colors">
             Export Workspace
@@ -1018,9 +1145,9 @@ export default function App() {
       </div>
 
       <div className="flex-1 flex flex-col min-w-0">
-        
+
         <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 shadow-sm z-10 flex flex-col lg:flex-row items-center justify-between gap-3 shrink-0 transition-colors">
-          
+
           <div className="flex items-center justify-between w-full lg:w-auto lg:flex-1 min-w-0">
             <div className="flex items-center gap-3 min-w-0">
               <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-md text-gray-500 dark:text-gray-400 transition-colors shrink-0">
@@ -1041,6 +1168,13 @@ export default function App() {
             <div className="lg:hidden flex items-center gap-2">
               <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full transition-colors">
                 {isDarkMode ? <IconSun className="w-5 h-5" /> : <IconMoon className="w-5 h-5" />}
+              </button>
+              <button
+                onClick={() => setIsSplitView(!isSplitView)}
+                className={`p-1.5 rounded transition-colors ${isSplitView ? 'bg-indigo-600 text-white' : 'text-gray-400 bg-gray-100 dark:bg-slate-800'}`}
+                title="Toggle Manuscript Split View"
+              >
+                <IconSplit className="w-4 h-4" />
               </button>
               <div className="flex items-center bg-gray-100 dark:bg-slate-800 rounded-md p-0.5 border border-gray-200 dark:border-white/5 shrink-0">
                 <button onClick={() => setViewMode('list')} className={`p-1 rounded ${viewMode === 'list' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-gray-400'}`}><IconList className="w-4 h-4" /></button>
@@ -1066,8 +1200,8 @@ export default function App() {
           <div className="flex items-center justify-between lg:justify-end w-full lg:w-auto lg:flex-1 gap-3 order-2 lg:order-3">
             <div className="hidden lg:flex items-center bg-gray-100 dark:bg-slate-800 rounded-md p-1 border border-gray-200 dark:border-white/5 w-full lg:w-auto justify-between shrink-0">
               <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase px-2 hidden sm:inline-block">Format</span>
-              <select 
-                value={viewFormat} 
+              <select
+                value={viewFormat}
                 onChange={(e) => setViewFormat(e.target.value)}
                 className="bg-white dark:bg-slate-700 dark:text-white border-none text-xs font-medium rounded outline-none py-1 px-1.5 cursor-pointer shadow-sm w-full sm:w-auto flex-1 text-center sm:text-left"
               >
@@ -1077,7 +1211,20 @@ export default function App() {
               </select>
             </div>
 
-            <div className="hidden lg:flex items-center gap-3">
+            <div className="hidden lg:flex items-center gap-2.5">
+              <button
+                onClick={() => setIsSplitView(!isSplitView)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all shadow-sm ${
+                  isSplitView
+                    ? 'bg-indigo-600 text-white shadow-indigo-500/20 ring-2 ring-indigo-400'
+                    : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700 border border-gray-200 dark:border-white/5'
+                }`}
+                title="Toggle Split View with PDF Manuscript"
+              >
+                <IconSplit className="w-4 h-4" />
+                <span>{isSplitView ? 'Split View Active' : 'Manuscript Split'}</span>
+              </button>
+
               <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full transition-colors">
                 {isDarkMode ? <IconSun className="w-5 h-5" /> : <IconMoon className="w-5 h-5" />}
               </button>
@@ -1096,71 +1243,116 @@ export default function App() {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-900 relative transition-colors duration-300">
-          <div className="max-w-6xl mx-auto pb-24">
-            {filteredReferences.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-[60vh] text-gray-400 dark:text-gray-600 px-4 text-center">
-                <IconFolder className="w-20 h-20 sm:w-24 sm:h-24 mb-4 text-gray-300 dark:text-gray-800" />
-                <p className="text-base sm:text-lg font-medium text-gray-500 dark:text-gray-500">No publications found.</p>
-                <p className="text-xs sm:text-sm mt-1">Add references using the + button below.</p>
+        <div ref={splitContainerRef} className="flex-1 flex overflow-hidden relative">
+          {/* Left Pane: Manuscript PDF Viewer */}
+          {isSplitView && (
+            <>
+              <div
+                className="h-full shrink-0 flex flex-col overflow-hidden transition-all duration-75"
+                style={{ width: isMobile ? '100%' : `${splitPercent}%` }}
+              >
+                <ManuscriptViewer
+                  pdfData={pdfData}
+                  pdfFileName={pdfFileName}
+                  onUploadPdf={handleUploadPdf}
+                  onRemovePdf={handleRemovePdf}
+                  references={activeProject.references}
+                  onSelectReference={handleSelectReferenceFromPdf}
+                  onAddQuoteToReference={handleAddQuoteFromPdf}
+                  onShowToast={showToast}
+                />
               </div>
-            ) : (
-              searchQuery ? (
-                <motion.div layout className={getContainerClasses()}>
-                  <AnimatePresence>
-                    {filteredReferences.map(ref => (
-                      <motion.div 
-                        layout 
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        transition={recoilTransition}
-                        key={ref.id} 
-                        className={viewMode === 'compact' ? "border-b border-gray-100 dark:border-white/5 last:border-b-0" : "h-full"}
-                      >
-                        <ReferenceCard
-                          entry={ref}
-                          onDelete={deleteReference}
-                          onUpdate={updateReference}
-                          viewFormat={viewFormat}
-                          viewMode={viewMode}
-                          onShowToast={showToast}
-                          gripProps={{ className: "cursor-not-allowed opacity-50 pointer-events-none" }}
-                        />
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </motion.div>
-              ) : (
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                  <SortableContext 
-                    items={activeProject.references.map(r => r.id)} 
-                    strategy={viewMode === 'grid' ? rectSortingStrategy : verticalListSortingStrategy}
-                  >
+
+              {/* Draggable Divider */}
+              {!isMobile && (
+                <div
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setIsSplitResizing(true);
+                  }}
+                  className="w-2 h-full bg-slate-200 dark:bg-slate-800 hover:bg-indigo-500 cursor-col-resize z-20 shrink-0 transition-colors relative group select-none flex items-center justify-center"
+                  title="Drag to resize split panes"
+                >
+                  <div className="w-1 h-8 bg-gray-400 dark:bg-slate-600 group-hover:bg-white rounded-full transition-colors" />
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Right Pane: References & Quotes Library */}
+          {(!isSplitView || !isMobile) && (
+            <div
+              className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-900 relative transition-colors duration-300"
+              style={isSplitView && !isMobile ? { width: `${100 - splitPercent}%` } : { width: '100%' }}
+            >
+              <div className={`${isSplitView ? 'max-w-3xl' : 'max-w-6xl'} mx-auto pb-24`}>
+                {filteredReferences.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-[60vh] text-gray-400 dark:text-gray-600 px-4 text-center">
+                    <IconFolder className="w-20 h-20 sm:w-24 sm:h-24 mb-4 text-gray-300 dark:text-gray-800" />
+                    <p className="text-base sm:text-lg font-medium text-gray-500 dark:text-gray-500">No publications found.</p>
+                    <p className="text-xs sm:text-sm mt-1">Add references using the + button below.</p>
+                  </div>
+                ) : (
+                  searchQuery ? (
                     <motion.div layout className={getContainerClasses()}>
                       <AnimatePresence>
-                        {activeProject.references.map(ref => (
-                          <SortableReferenceCard
+                        {filteredReferences.map(ref => (
+                          <motion.div
+                            layout
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            transition={recoilTransition}
                             key={ref.id}
-                            entry={ref}
-                            onDelete={deleteReference}
-                            onUpdate={updateReference}
-                            viewFormat={viewFormat}
-                            viewMode={viewMode}
-                            onShowToast={showToast}
-                          />
+                            className={viewMode === 'compact' ? "border-b border-gray-100 dark:border-white/5 last:border-b-0" : "h-full"}
+                          >
+                            <ReferenceCard
+                              entry={ref}
+                              onDelete={deleteReference}
+                              onUpdate={updateReference}
+                              viewFormat={viewFormat}
+                              viewMode={viewMode}
+                              onShowToast={showToast}
+                              isHighlighted={highlightedRefId === ref.id}
+                              gripProps={{ className: "cursor-not-allowed opacity-50 pointer-events-none" }}
+                            />
+                          </motion.div>
                         ))}
                       </AnimatePresence>
                     </motion.div>
-                  </SortableContext>
-                </DndContext>
-              )
-            )}
-          </div>
+                  ) : (
+                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                      <SortableContext
+                        items={activeProject.references.map(r => r.id)}
+                        strategy={viewMode === 'grid' ? rectSortingStrategy : verticalListSortingStrategy}
+                      >
+                        <motion.div layout className={getContainerClasses()}>
+                          <AnimatePresence>
+                            {activeProject.references.map(ref => (
+                              <SortableReferenceCard
+                                key={ref.id}
+                                entry={ref}
+                                onDelete={deleteReference}
+                                onUpdate={updateReference}
+                                viewFormat={viewFormat}
+                                viewMode={viewMode}
+                                onShowToast={showToast}
+                                isHighlighted={highlightedRefId === ref.id}
+                              />
+                            ))}
+                          </AnimatePresence>
+                        </motion.div>
+                      </SortableContext>
+                    </DndContext>
+                  )
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {!composerOpen && (
-          <button 
+          <button
             onClick={() => setComposerOpen(true)}
             className="absolute bottom-6 right-6 sm:bottom-8 sm:right-8 w-14 h-14 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 hover:shadow-xl transition-all flex items-center justify-center z-[60] group"
           >
@@ -1170,7 +1362,7 @@ export default function App() {
 
         {composerOpen && (
           <div className={`fixed bottom-0 right-0 md:right-8 w-full md:w-[450px] bg-white dark:bg-slate-800 rounded-t-xl shadow-[0_-10px_40px_rgba(0,0,0,0.15)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.4)] border border-gray-200 dark:border-white/5 flex flex-col transition-all duration-300 z-[70] ${composerMinimized ? 'h-12' : 'h-[65vh] md:h-[450px]'}`}>
-            <div 
+            <div
               className="bg-gray-900 dark:bg-slate-950 text-white px-4 py-2.5 rounded-t-xl flex justify-between items-center cursor-pointer shrink-0"
               onClick={() => setComposerMinimized(!composerMinimized)}
             >
@@ -1184,7 +1376,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            
+
             {!composerMinimized && (
               <div className="p-4 flex flex-col gap-3 h-full overflow-hidden">
                 <textarea
@@ -1193,7 +1385,7 @@ export default function App() {
                   value={bibtexInput}
                   onChange={(e) => setBibtexInput(e.target.value)}
                 />
-                <button 
+                <button
                   type="button"
                   onClick={(e) => { e.preventDefault(); handleImportBibtex(); }}
                   className="w-full bg-indigo-600 text-white py-3 md:py-2.5 rounded-md font-medium hover:bg-indigo-700 transition-colors shadow-sm text-base md:text-sm mb-4 md:mb-0 shrink-0 select-none cursor-pointer active:bg-indigo-800"
@@ -1207,7 +1399,7 @@ export default function App() {
 
         {toastMessage && (
           <AnimatePresence>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, y: 50, x: '-50%' }}
               animate={{ opacity: 1, y: 0, x: '-50%' }}
               exit={{ opacity: 0, y: 50, x: '-50%' }}
