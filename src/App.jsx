@@ -4,7 +4,15 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import { arrayMove, SortableContext, rectSortingStrategy, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import ManuscriptViewer from './components/ManuscriptViewer';
+import VerifyModal from './components/VerifyModal';
 import { saveManuscriptPdf, loadManuscriptPdf, deleteManuscriptPdf } from './utils/pdfStorage';
+
+const IconShieldCheck = ({ className = "w-6 h-6" }) => (
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+);
+const IconCheck = ({ className = "w-6 h-6" }) => (
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+);
 
 const IconSplit = ({ className = "w-6 h-6" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="12" y1="3" x2="12" y2="21" /></svg>
@@ -334,7 +342,7 @@ const QuoteItem = ({ quote, onDelete }) => {
   );
 };
 
-const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShowToast, gripProps, isHighlighted }) => {
+const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShowToast, gripProps, isHighlighted, onVerify }) => {
   const { fields, citationKey } = entry;
   const [newQuoteText, setNewQuoteText] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -410,6 +418,11 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
           <IconGrip className="w-4 h-4 pointer-events-none" />
         </div>
         <div className={`w-2 h-2 rounded-full shrink-0 ${dotColorClass}`} />
+        {entry.verified && (
+          <span className="text-emerald-600 dark:text-emerald-400 shrink-0" title={`Verified via Inspire HEP (${entry.verified.inspireKey || ''})`}>
+            <IconCheck className="w-3.5 h-3.5" />
+          </span>
+        )}
         <span
           onClick={(e) => copyField(e, citationKey, 'Citation Key')}
           className="text-[10px] sm:text-[11px] font-mono text-gray-500 dark:text-gray-400 w-16 sm:w-24 shrink-0 truncate cursor-pointer hover:text-indigo-600 transition-colors"
@@ -434,6 +447,9 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
           </span>
         </div>
         <div className="flex items-center gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <button onClick={() => onVerify?.(entry.id)} className="p-1 text-gray-400 hover:text-emerald-600 rounded hidden sm:inline-flex" title="Verify with Inspire HEP">
+            <IconShieldCheck className="w-4 h-4" />
+          </button>
           <a href={inspireUrl} target="_blank" rel="noopener noreferrer" className="p-1 text-gray-400 hover:text-blue-600 rounded hidden sm:inline-flex" title="Search InspireHEP"><IconExternalLink className="w-4 h-4" /></a>
           <button onClick={handleCopyCite} className="p-1 text-gray-400 hover:text-indigo-600 rounded" title="Copy \cite">
             <IconCopy className="w-4 h-4" />
@@ -508,6 +524,14 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
                         title="Copy Volume"
                       >
                         Vol {fields.volume}
+                      </span>
+                    )}
+                    {entry.verified && (
+                      <span
+                        className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-semibold text-[10px] border border-emerald-200 dark:border-emerald-800/40 inline-flex items-center gap-1 shadow-sm"
+                        title={`Verified with Inspire HEP (${entry.verified.inspireKey || ''})`}
+                      >
+                        <IconCheck className="w-3 h-3" /> Verified
                       </span>
                     )}
                   </div>
@@ -597,6 +621,18 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
               <IconLink className="w-3 h-3" /> <span className="hidden sm:inline">DOI</span>
             </a>
           )}
+          <button
+            onClick={() => onVerify?.(entry.id)}
+            className={`flex items-center gap-1 text-[10px] font-semibold border px-1.5 py-1 rounded transition-colors shadow-sm ${
+              entry.verified
+                ? 'text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-emerald-900/40 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-50 dark:hover:bg-emerald-800/60'
+                : 'text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-50 dark:hover:bg-emerald-900/50'
+            }`}
+            title="Verify against Inspire HEP and auto-fill missing info"
+          >
+            <IconShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden sm:inline">{entry.verified ? 'Verified' : 'Verify'}</span>
+          </button>
           <a href={inspireUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-white/80 dark:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 px-1.5 py-1 rounded hover:bg-blue-50 dark:hover:bg-blue-800/60 transition-colors shadow-sm" title="Search InspireHEP">
             <IconExternalLink className="w-3 h-3" /> <span className="hidden sm:inline">Inspire</span>
           </a>
@@ -624,7 +660,7 @@ const ReferenceCard = ({ entry, onDelete, onUpdate, viewFormat, viewMode, onShow
   );
 };
 
-const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat, onShowToast, isHighlighted }) => {
+const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat, onShowToast, isHighlighted, onVerify }) => {
   const {
     attributes,
     listeners,
@@ -667,6 +703,7 @@ const SortableReferenceCard = ({ entry, viewMode, onDelete, onUpdate, viewFormat
           viewMode={viewMode}
           onShowToast={onShowToast}
           isHighlighted={isHighlighted}
+          onVerify={onVerify}
           gripProps={{
             ...attributes,
             ...listeners,
@@ -725,6 +762,8 @@ export default function App() {
   const [pdfData, setPdfData] = useState(null);
   const [pdfFileName, setPdfFileName] = useState('');
   const [highlightedRefId, setHighlightedRefId] = useState(null);
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [verifyTargetRefId, setVerifyTargetRefId] = useState(null);
   const splitContainerRef = useRef(null);
 
   // Restore stored PDF from IndexedDB when workspace/project opens or refreshes
@@ -987,6 +1026,24 @@ export default function App() {
     }));
   };
 
+  const handleUpdateReferences = (updatedRefs) => {
+    const updatedMap = new Map(updatedRefs.map(r => [r.id, r]));
+    setProjects(prev => prev.map(p => {
+      if (p.id === activeProjectId) {
+        return {
+          ...p,
+          references: p.references.map(r => updatedMap.has(r.id) ? updatedMap.get(r.id) : r)
+        };
+      }
+      return p;
+    }));
+  };
+
+  const handleOpenVerifyForRef = (refId) => {
+    setVerifyTargetRefId(refId);
+    setIsVerifyModalOpen(true);
+  };
+
   const deleteReference = (refId) => {
     setProjects(prev => prev.map(p => {
       if (p.id === activeProjectId) {
@@ -1166,6 +1223,16 @@ export default function App() {
             </div>
 
             <div className="lg:hidden flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setVerifyTargetRefId(null);
+                  setIsVerifyModalOpen(true);
+                }}
+                className="p-1.5 rounded text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-slate-700 transition-colors"
+                title="Verify References with Inspire HEP"
+              >
+                <IconShieldCheck className="w-5 h-5" />
+              </button>
               <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full transition-colors">
                 {isDarkMode ? <IconSun className="w-5 h-5" /> : <IconMoon className="w-5 h-5" />}
               </button>
@@ -1212,6 +1279,18 @@ export default function App() {
             </div>
 
             <div className="hidden lg:flex items-center gap-2.5">
+              <button
+                onClick={() => {
+                  setVerifyTargetRefId(null);
+                  setIsVerifyModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm transition-all shadow-emerald-600/20 active:scale-95"
+                title="Verify references against Inspire HEP and auto-fill missing fields"
+              >
+                <IconShieldCheck className="w-4 h-4" />
+                <span>Verify References</span>
+              </button>
+
               <button
                 onClick={() => setIsSplitView(!isSplitView)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all shadow-sm ${
@@ -1314,6 +1393,7 @@ export default function App() {
                               viewMode={viewMode}
                               onShowToast={showToast}
                               isHighlighted={highlightedRefId === ref.id}
+                              onVerify={handleOpenVerifyForRef}
                               gripProps={{ className: "cursor-not-allowed opacity-50 pointer-events-none" }}
                             />
                           </motion.div>
@@ -1338,6 +1418,7 @@ export default function App() {
                                 viewMode={viewMode}
                                 onShowToast={showToast}
                                 isHighlighted={highlightedRefId === ref.id}
+                                onVerify={handleOpenVerifyForRef}
                               />
                             ))}
                           </AnimatePresence>
@@ -1396,6 +1477,18 @@ export default function App() {
             )}
           </div>
         )}
+
+        <VerifyModal
+          isOpen={isVerifyModalOpen}
+          onClose={() => {
+            setIsVerifyModalOpen(false);
+            setVerifyTargetRefId(null);
+          }}
+          references={activeProject?.references || []}
+          onUpdateReferences={handleUpdateReferences}
+          onShowToast={showToast}
+          targetReferenceId={verifyTargetRefId}
+        />
 
         {toastMessage && (
           <AnimatePresence>

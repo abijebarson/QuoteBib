@@ -26,6 +26,15 @@ const IconZoomIn = ({ className = "w-4 h-4" }) => (
 const IconZoomOut = ({ className = "w-4 h-4" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
 );
+const IconFitWidth = ({ className = "w-4 h-4" }) => (
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"/>
+    <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>
+    <line x1="7" y1="12" x2="17" y2="12"/>
+    <polyline points="10 9 7 12 10 15"/>
+    <polyline points="14 9 17 12 14 15"/>
+  </svg>
+);
 const IconChevronLeft = ({ className = "w-4 h-4" }) => (
   <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
 );
@@ -203,6 +212,7 @@ export default function ManuscriptViewer({
   const [targetRefId, setTargetRefId] = useState('');
 
   const containerRef = useRef(null);
+  const scrollContainerRef = useRef(null);
   const canvasRef = useRef(null);
   const renderTaskRef = useRef(null);
   const [textItems, setTextItems] = useState([]);
@@ -811,6 +821,34 @@ export default function ManuscriptViewer({
     setQuickQuoteText('');
   };
 
+  const handleFitWidth = async () => {
+    if (!pdfDoc || !scrollContainerRef.current) return;
+    try {
+      const page = await pdfDoc.getPage(currentPage);
+      const unscaledViewport = page.getViewport({ scale: 1.0 });
+      // 32px padding (16px left + 16px right) + buffer
+      const availableWidth = scrollContainerRef.current.clientWidth - 40;
+      if (availableWidth > 150 && unscaledViewport.width > 0) {
+        const fitScale = Math.max(0.4, Math.min(2.5, availableWidth / unscaledViewport.width));
+        setScale(parseFloat(fitScale.toFixed(2)));
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollLeft = 0;
+        }
+      }
+    } catch (err) {
+      console.error('Fit width error:', err);
+    }
+  };
+
+  const handleViewerWheel = (e) => {
+    if (!scrollContainerRef.current) return;
+    // When holding Shift key, translate vertical mousewheel into horizontal scrolling
+    if (e.shiftKey && e.deltaY !== 0) {
+      e.preventDefault();
+      scrollContainerRef.current.scrollLeft += e.deltaY;
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -879,6 +917,14 @@ export default function ManuscriptViewer({
               >
                 <IconZoomIn className="w-3.5 h-3.5" />
               </button>
+              <div className="w-px h-3 bg-gray-300 dark:bg-slate-700 mx-0.5" />
+              <button
+                onClick={handleFitWidth}
+                className="p-1 text-gray-600 dark:text-gray-300 hover:text-indigo-600 transition-colors"
+                title="Fit to Pane Width"
+              >
+                <IconFitWidth className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             {/* Citation Highlights Toggle */}
@@ -908,105 +954,116 @@ export default function ManuscriptViewer({
       </div>
 
       {/* Main Viewer Canvas Area */}
-      <div className="flex-1 overflow-auto bg-slate-950/80 p-4 flex justify-center items-start relative select-none">
-        {loading && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-sm z-30">
-            <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-sm text-gray-300 font-medium">Rendering manuscript pages...</p>
-          </div>
-        )}
-
-        {error && (
-          <div className="p-6 max-w-md bg-red-950/30 border border-red-500/30 rounded-xl text-center text-red-300 my-auto">
-            <p className="font-semibold text-sm mb-1">Failed to display manuscript</p>
-            <p className="text-xs text-red-400/80 mb-3">{error}</p>
-            <label className="text-xs bg-red-800/40 hover:bg-red-800/60 text-white px-3 py-1.5 rounded-md cursor-pointer">
-              Upload New PDF
-              <input type="file" accept="application/pdf" className="hidden" onChange={handleFileInput} />
-            </label>
-          </div>
-        )}
-
-        {!pdfDoc && !loading && !error && (
-          <div className="flex flex-col items-center justify-center my-auto p-8 max-w-md text-center border-2 border-dashed border-gray-700 hover:border-indigo-500 rounded-2xl transition-colors bg-slate-900/40">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 flex items-center justify-center mb-4 text-indigo-400">
-              <IconFileText className="w-8 h-8" />
+      <div
+        ref={scrollContainerRef}
+        onWheel={handleViewerWheel}
+        className="pdf-scroll-container flex-1 overflow-x-auto overflow-y-auto bg-slate-950/80 p-4 relative select-none"
+      >
+        <div className="w-fit min-w-full min-h-full flex items-start">
+          {loading && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-sm z-30">
+              <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
+              <p className="text-sm text-gray-300 font-medium">Rendering manuscript pages...</p>
             </div>
-            <h3 className="text-base font-semibold text-white mb-1">Upload REVTeX / LaTeX Manuscript</h3>
-            <p className="text-xs text-gray-400 mb-4 leading-relaxed">
-              Drag & drop your compiled PDF manuscript here. It will be stored locally in your browser and automatically restored when you refresh!
-            </p>
+          )}
 
-            <div className="p-2.5 rounded-lg bg-indigo-950/40 border border-indigo-800/40 text-[11px] text-indigo-300 text-left mb-5">
-              <p className="font-semibold mb-0.5 text-indigo-200">💡 REVTeX 4-2 Citation Setup:</p>
-              <p className="text-gray-300">
-                In your preamble, use <code className="bg-black/30 px-1 py-0.5 rounded text-amber-300 font-mono">\setcitestyle&#123;authoryear&#125;</code>.
-                QuoteBib will match citations like <span className="text-amber-200 font-mono">(Author, Year)</span>, <span className="text-amber-200 font-mono">Author (Year)</span>, or <span className="text-amber-200 font-mono">\cite&#123;key&#125;</span> and display your collected quotes upon hover!
-              </p>
+          {error && (
+            <div className="p-6 max-w-md bg-red-950/30 border border-red-500/30 rounded-xl text-center text-red-300 m-auto">
+              <p className="font-semibold text-sm mb-1">Failed to display manuscript</p>
+              <p className="text-xs text-red-400/80 mb-3">{error}</p>
+              <label className="text-xs bg-red-800/40 hover:bg-red-800/60 text-white px-3 py-1.5 rounded-md cursor-pointer">
+                Upload New PDF
+                <input type="file" accept="application/pdf" className="hidden" onChange={handleFileInput} />
+              </label>
             </div>
+          )}
 
-            <label className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer text-center transition-colors shadow-md">
-              Select Manuscript PDF
-              <input type="file" accept="application/pdf" className="hidden" onChange={handleFileInput} />
-            </label>
-          </div>
-        )}
-
-        {/* PDF Page Container with Canvas & Interactive Citation Text Overlays */}
-        {pdfDoc && (
-          <div
-            className="relative shadow-2xl bg-white rounded-sm overflow-hidden select-text"
-            style={{ width: viewportDims.width, height: viewportDims.height }}
-          >
-            {/* Visual canvas rendering */}
-            <canvas ref={canvasRef} className="block pointer-events-none" />
-
-            {/* Interactive Overlay Layer for REVTeX Citations */}
-            {highlightCitations && (
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{ width: viewportDims.width, height: viewportDims.height }}
-              >
-                {textItems.map((item, idx) => {
-                  if (!item.matches || item.matches.length === 0) return null;
-
-                  return item.matches.map((match, mIdx) => {
-                    const charWidth = item.width / Math.max(1, item.str.length);
-                    const citationLeft = item.left + match.index * charWidth;
-                    const citationWidth = Math.max(20, match.length * charWidth);
-
-                    const matchedRefs = findMatchingReferences(match);
-                    const matchedRef = matchedRefs[0] || null;
-                    const hasQuotes = matchedRef && matchedRef.quotes && matchedRef.quotes.length > 0;
-
-                    return (
-                      <div
-                        key={`cite-${idx}-${mIdx}`}
-                        style={{
-                          left: `${citationLeft - 2}px`,
-                          top: `${item.top - 1}px`,
-                          width: `${citationWidth + 4}px`,
-                          height: `${item.height + 2}px`
-                        }}
-                        onMouseEnter={(e) => handleCitationHover(e, match)}
-                        onMouseLeave={handleCitationLeave}
-                        onClick={() => {
-                          if (matchedRef) onSelectReference?.(matchedRef.id);
-                        }}
-                        className={`absolute pointer-events-auto rounded cursor-pointer transition-all ${
-                          hasQuotes
-                            ? 'bg-amber-400/25 hover:bg-amber-400/40 ring-1 ring-amber-500/70 shadow-[0_0_8px_rgba(245,158,11,0.35)]'
-                            : 'bg-indigo-500/20 hover:bg-indigo-500/35 ring-1 ring-indigo-400/60'
-                        }`}
-                        title={matchedRef ? `Matched: ${matchedRef.fields.title || matchedRef.citationKey}` : (match.displayLabel || 'REVTeX Citation')}
-                      />
-                    );
-                  });
-                })}
+          {!pdfDoc && !loading && !error && (
+            <div className="flex flex-col items-center justify-center m-auto p-8 max-w-md text-center border-2 border-dashed border-gray-700 hover:border-indigo-500 rounded-2xl transition-colors bg-slate-900/40">
+              <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 flex items-center justify-center mb-4 text-indigo-400">
+                <IconFileText className="w-8 h-8" />
               </div>
-            )}
-          </div>
-        )}
+              <h3 className="text-base font-semibold text-white mb-1">Upload REVTeX / LaTeX Manuscript</h3>
+              <p className="text-xs text-gray-400 mb-4 leading-relaxed">
+                Drag & drop your compiled PDF manuscript here. It will be stored locally in your browser and automatically restored when you refresh!
+              </p>
+
+              <div className="p-2.5 rounded-lg bg-indigo-950/40 border border-indigo-800/40 text-[11px] text-indigo-300 text-left mb-5">
+                <p className="font-semibold mb-0.5 text-indigo-200">💡 REVTeX 4-2 Citation Setup:</p>
+                <p className="text-gray-300">
+                  In your preamble, use <code className="bg-black/30 px-1 py-0.5 rounded text-amber-300 font-mono">\setcitestyle&#123;authoryear&#125;</code>.
+                  QuoteBib will match citations like <span className="text-amber-200 font-mono">(Author, Year)</span>, <span className="text-amber-200 font-mono">Author (Year)</span>, or <span className="text-amber-200 font-mono">\cite&#123;key&#125;</span> and display your collected quotes upon hover!
+                </p>
+              </div>
+
+              <label className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer text-center transition-colors shadow-md">
+                Select Manuscript PDF
+                <input type="file" accept="application/pdf" className="hidden" onChange={handleFileInput} />
+              </label>
+            </div>
+          )}
+
+          {/* PDF Page Container with Canvas & Interactive Citation Text Overlays */}
+          {pdfDoc && (
+            <div
+              className="relative shadow-2xl bg-white rounded-sm overflow-hidden select-text shrink-0 mx-auto"
+              style={{
+                width: viewportDims.width,
+                height: viewportDims.height,
+                minWidth: viewportDims.width,
+                minHeight: viewportDims.height
+              }}
+            >
+              {/* Visual canvas rendering */}
+              <canvas ref={canvasRef} className="block pointer-events-none" />
+
+              {/* Interactive Overlay Layer for REVTeX Citations */}
+              {highlightCitations && (
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{ width: viewportDims.width, height: viewportDims.height }}
+                >
+                  {textItems.map((item, idx) => {
+                    if (!item.matches || item.matches.length === 0) return null;
+
+                    return item.matches.map((match, mIdx) => {
+                      const charWidth = item.width / Math.max(1, item.str.length);
+                      const citationLeft = item.left + match.index * charWidth;
+                      const citationWidth = Math.max(20, match.length * charWidth);
+
+                      const matchedRefs = findMatchingReferences(match);
+                      const matchedRef = matchedRefs[0] || null;
+                      const hasQuotes = matchedRef && matchedRef.quotes && matchedRef.quotes.length > 0;
+
+                      return (
+                        <div
+                          key={`cite-${idx}-${mIdx}`}
+                          style={{
+                            left: `${citationLeft - 2}px`,
+                            top: `${item.top - 1}px`,
+                            width: `${citationWidth + 4}px`,
+                            height: `${item.height + 2}px`
+                          }}
+                          onMouseEnter={(e) => handleCitationHover(e, match)}
+                          onMouseLeave={handleCitationLeave}
+                          onClick={() => {
+                            if (matchedRef) onSelectReference?.(matchedRef.id);
+                          }}
+                          className={`absolute pointer-events-auto rounded cursor-pointer transition-all ${
+                            hasQuotes
+                              ? 'bg-amber-400/25 hover:bg-amber-400/40 ring-1 ring-amber-500/70 shadow-[0_0_8px_rgba(245,158,11,0.35)]'
+                              : 'bg-indigo-500/20 hover:bg-indigo-500/35 ring-1 ring-indigo-400/60'
+                          }`}
+                          title={matchedRef ? `Matched: ${matchedRef.fields.title || matchedRef.citationKey}` : (match.displayLabel || 'REVTeX Citation')}
+                        />
+                      );
+                    });
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Floating Citation Quote Inspector Popover */}
